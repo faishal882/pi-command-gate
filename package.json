@@ -1,0 +1,19 @@
+{
+  "name": "pi-command-gate",
+  "version": "0.1.0",
+  "description": "A Pi extension that prompts for approval before selected commands and protects sensitive paths.",
+  "private": true,
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "permissions",
+    "command-gate",
+    "safety"
+  ],
+  "license": "MIT",
+  "pi": {
+    "extensions": [
+      "./extensions"
+    ]
+  }
+}
