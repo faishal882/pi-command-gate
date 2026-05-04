@@ -1,90 +1,88 @@
 # pi-command-gate
 
-A Pi extension package that adds **approval gating** for shell commands and **protection rules** for sensitive file paths.
+A Pi extension package that adds **approval gates for shell commands** and **protection rules for sensitive file paths**.
 
-This package is designed for people who want Pi to behave more like agents that enforce a permission policy before executing commands.
+It is meant for people who want Pi to behave more cautiously before it runs commands or writes to important files.
 
-It is intentionally simple:
+## What it does
 
-- it intercepts Pi's `bash` tool
-- it intercepts user `!command` and `!!command`
-- it can prompt before running commands
-- it can block commands outright
-- it can block or prompt on writes/edits to protected paths
-- it reads policy from JSON so you can adjust behavior without changing the TypeScript
+This extension adds policy-driven guardrails around:
 
----
+- Pi `bash` tool calls
+- user shell shortcuts like `!command` and `!!command`
+- Pi `write` tool calls
+- Pi `edit` tool calls
 
-## What this extension is for
+Depending on your policy, an action can be:
 
-Use this extension if you want rules such as:
-
-- always ask before **any** shell command
-- always ask before **all `git` commands**
-- always ask before **all `aws` / `az` / `gcloud` commands**
-- always ask before **deletion commands** like `rm`
-- block writes to `.env`, `.git/`, or `node_modules/`
-
-This package was built specifically for that workflow.
+- **allowed** immediately
+- **prompted** for approval
+- **blocked** outright
 
 ---
 
-## What this extension does
+## Main features
 
-### 1. Gates Pi `bash` tool calls
+### 1. Gate Pi `bash` tool calls
 
-When the model tries to run a shell command through Pi's built-in `bash` tool, this extension evaluates the command against the policy.
+When Pi tries to execute a shell command through its `bash` tool, this extension checks the command against your policy.
 
-Depending on the match, it will:
+Example policies:
 
-- allow the command
-- ask for approval
-- block the command
+- ask before every shell command
+- ask before all `git` commands
+- ask before all `aws`, `az`, or `gcloud` commands
+- ask before delete-like commands such as `rm`
+- block especially dangerous command patterns
 
-### 2. Gates user `!` and `!!` commands
+### 2. Gate user `!command` and `!!command`
 
-Pi also allows users to run shell commands directly from the prompt using:
+Pi lets users run shell commands directly from chat using:
 
 - `!command`
 - `!!command`
 
-This extension wraps those too.
-
-That means your policy applies to:
+This extension wraps those as well, so the same policy applies to:
 
 - model-invoked shell commands
 - user-invoked shell commands
 
-### 3. Protects write/edit targets
+### 3. Protect sensitive write targets
 
-For Pi `write` and `edit` tool calls, this extension checks whether the target path matches a protected path rule.
+For Pi `write` and `edit` calls, the extension checks the target path against protected path rules.
 
-Depending on policy, it will:
+That lets you:
 
-- block the operation
-- ask for approval before allowing it
-
----
-
-## What this extension does **not** do
-
-This is an important limitation.
-
-This extension is a **workflow guard**, not a kernel sandbox.
-
-It sees the shell command string that Pi is about to run. It does **not** inspect the internal behavior of arbitrary programs.
-
-Example:
-
-- if Pi runs `rm -rf tmp`, this extension sees that directly
-- if Pi runs `bash -c 'rm -rf tmp'`, this extension sees `bash -c ...`
-- if Pi runs `python script.py`, this extension sees `python script.py`, not every file operation inside the script
-
-So this extension is very useful, but it is not equivalent to OS-level mandatory access control.
+- block writes to `.env`
+- block edits inside `.git/`
+- prompt before modifying `node_modules/`
+- protect any other path you consider sensitive
 
 ---
 
-## Package contents
+## What it is not
+
+This is a **workflow safety layer**, not an OS sandbox.
+
+It sees the command string Pi is about to run. It does **not** inspect everything a program does internally.
+
+Examples:
+
+- `rm -rf tmp` → visible directly
+- `bash -c 'rm -rf tmp'` → visible as `bash -c ...`
+- `python script.py` → only `python script.py` is visible, not every file operation inside `script.py`
+
+For strong isolation, combine this extension with:
+
+- containers
+- VMs
+- restricted users
+- filesystem ACLs
+- CI sandboxing
+
+---
+
+## Repository layout
 
 ```text
 pi-command-gate/
@@ -97,39 +95,34 @@ pi-command-gate/
 
 ---
 
-## Installation options
+## How policy works
 
-You can use this package in several ways.
+The extension loads policy from these locations, in order:
+
+1. `~/.pi/command-policy.json`
+2. `<project>/.pi/command-policy.json`
+
+The project-local file overrides the global file.
+
+If neither file exists, built-in defaults are used.
+
+---
+
+## Installation
 
 ## Option A: load directly from a local path
 
-From anywhere:
+This is the fastest way to test it.
 
 ```bash
 pi -e /absolute/path/to/pi-command-gate/extensions/index.ts
 ```
 
-This is the fastest way to test it.
-
 ---
 
-## Option B: copy into Pi's global extensions folder
+## Option B: install from a git repo as a Pi package
 
-Copy the extension file to:
-
-```text
-~/.pi/agent/extensions/command-gate.ts
-```
-
-Then restart Pi.
-
-If you prefer directory form, Pi also supports extension directories. You can adapt the layout if you want, but direct file load is the simplest manual install.
-
----
-
-## Option C: install it as a Pi package from a git repo later
-
-This package includes a `pi` manifest in `package.json`:
+This package includes a Pi manifest in `package.json`:
 
 ```json
 {
@@ -139,34 +132,35 @@ This package includes a `pi` manifest in `package.json`:
 }
 ```
 
-That means if you put this folder in a git repo, you can later install it via Pi package installation.
+After pushing this repo to GitHub, you can install it with Pi using the repo URL or whatever package flow your Pi setup supports.
 
-Typical pattern:
+Example pattern:
 
 ```bash
-pi install git:github.com/<you>/<repo>
+pi install git:github.com/<your-user>/pi-command-gate
 ```
 
-Then enable it via Pi if needed.
+Then enable it if your Pi setup requires that.
 
 ---
 
-## Policy file locations
+## Option C: copy into a Pi extensions folder
 
-The extension reads policy from these files, in this order:
+If you prefer manual installation, copy the extension file into a Pi extensions directory used by your environment.
 
-1. `~/.pi/command-policy.json`
-2. `<current-project>/.pi/command-policy.json`
+Example:
 
-The project-local file overrides the global file.
+```text
+~/.pi/agent/extensions/command-gate.ts
+```
 
-If neither file exists, the extension falls back to its built-in defaults.
+Then restart Pi.
 
 ---
 
 ## Quick start
 
-## 1. Create the policy file
+### 1. Create a policy file
 
 Project-local:
 
@@ -182,21 +176,17 @@ mkdir -p ~/.pi
 cp /path/to/pi-command-gate/command-policy.example.json ~/.pi/command-policy.json
 ```
 
----
-
-## 2. Start Pi with the extension
+### 2. Start Pi with the extension
 
 ```bash
 pi -e /path/to/pi-command-gate/extensions/index.ts
 ```
 
-If the extension loads successfully in interactive mode, it will show a notification indicating that command-gate is active.
+If Pi has an interactive UI, you should see a notification that `command-gate` is active.
 
----
+### 3. Try a few commands
 
-## 3. Test it
-
-Try these inside Pi:
+Inside Pi, test:
 
 ```text
 !git status
@@ -216,18 +206,18 @@ With the default policy:
 
 ## Default behavior
 
-The built-in default policy is intentionally conservative.
+The built-in defaults are intentionally conservative.
 
-### Default command behavior
+### Command defaults
 
 - `promptAllBash = true`
 - many read-only commands are allowed without prompt
-- high-impact commands are prompt-gated
-- no commands are blocked by default purely from command prefix rules
+- many high-impact commands are prompt-gated
+- no prefix rules block commands by default
 
-### Default path behavior
+### Path defaults
 
-Protected paths are:
+Protected paths include:
 
 - `.env`
 - `.env.local`
@@ -237,17 +227,17 @@ Protected paths are:
 
 Default mode:
 
-- `protectedPathMode = "block"`
+```json
+"protectedPathMode": "block"
+```
 
-That means writes/edits to those paths are blocked unless you change the policy.
+So writes or edits to those paths are blocked unless you change policy.
 
 ---
 
-## Policy format
+## Policy file format
 
-The policy file is JSON.
-
-Full example:
+Example:
 
 ```json
 {
@@ -290,186 +280,82 @@ Full example:
 
 ### `enabled`
 
-Type:
-
-```json
-true
-```
-
-If `false`, the extension becomes inert.
-
----
+If `false`, the extension does nothing.
 
 ### `promptAllBash`
 
-Type:
+If `true`, every shell command prompts unless an allow rule matches first.
 
-```json
-true
-```
-
-If `true`, every shell command prompts **unless** it matches an allow rule first.
-
-This is the main switch if you want “ask before all commands.”
-
-Recommended if you want maximum control.
-
----
+Use this if you want near-total approval control.
 
 ### `blockWithoutUI`
 
-Type:
+Controls what happens when approval is required but Pi has no interactive UI.
 
-```json
-true
-```
-
-If Pi is running without an interactive UI and a command/path would require approval, this setting determines behavior.
-
-With `true`:
+If `true`:
 
 - approval-required actions are blocked
 
-With `false`:
+If `false`:
 
-- approval-required user-bash actions may continue without a prompt
-- this is weaker and usually not recommended
+- some approval-gated user shell flows may continue without prompting
 
-Recommended value:
+Recommended:
 
 ```json
 true
 ```
 
----
-
 ### `allowPrefixes`
 
-A list of command prefixes that should be allowed immediately.
+Commands that should run immediately.
 
 Examples:
 
 ```json
-[
-  "ls",
-  "pwd",
-  "rg",
-  "npm run lint",
-  "uv run pytest"
-]
+["ls", "pwd", "rg", "npm run lint", "uv run pytest"]
 ```
-
-A prefix match means:
-
-- exact command match, or
-- command starts with that prefix, or
-- command segment after shell separators starts with that prefix
-
-Examples that match `"git"`:
-
-- `git status`
-- `git diff --stat`
-- `echo hi; git status`
-
----
 
 ### `promptPrefixes`
 
-A list of command prefixes that should always ask for approval.
+Commands that should always require approval.
 
 Examples:
 
 ```json
-[
-  "git",
-  "aws",
-  "az",
-  "rm",
-  "docker",
-  "kubectl"
-]
+["git", "aws", "az", "rm", "docker", "kubectl"]
 ```
-
-This is the field you want for:
-
-- all git commands prompt
-- all aws commands prompt
-- all azure commands prompt
-- all deletion commands prompt
-
----
 
 ### `blockPrefixes`
 
-A list of command prefixes that should never run.
+Commands that should never run.
 
 Examples:
 
 ```json
-[
-  "mkfs",
-  "shred"
-]
+["mkfs", "shred"]
 ```
-
-Use this for commands you want Pi to refuse entirely.
-
----
 
 ### `allowRegexes`, `promptRegexes`, `blockRegexes`
 
-These fields let you define more precise command matching rules.
+Regex rules for more precise matching.
 
-Examples:
-
-```json
-{
-  "promptRegexes": [
-    "(^|[;&|()]\\s*)find\\b[^\\n]*\\s-delete(\\s|$)",
-    "(^|[;&|()]\\s*)git\\s+reset\\s+--hard(\\s|$)"
-  ]
-}
-```
-
-Use regex rules when prefix matching is not enough.
-
-Examples of good regex use cases:
+Good uses:
 
 - `find ... -delete`
 - `git reset --hard`
 - `git clean -fdx`
 - `curl ... | sh`
 
----
-
 ### `protectedPaths`
 
-A list of write/edit targets to guard.
+Files or directory fragments to guard for `write` and `edit` tool calls.
 
 Examples:
 
 ```json
-[
-  ".env",
-  ".git/",
-  "node_modules/",
-  "secrets/",
-  "infra/prod/"
-]
+[".env", ".git/", "node_modules/", "secrets/", "infra/prod/"]
 ```
-
-Path handling rules:
-
-- entries ending in `/` are treated like directory fragments
-- other entries are treated like exact filenames or basename matches
-
-Examples:
-
-- `.env` matches `.env` and `config/.env`
-- `.git/` matches `.git/config`
-- `node_modules/` matches `node_modules/pkg/index.js`
-
----
 
 ### `protectedPathMode`
 
@@ -485,47 +371,64 @@ or
 "prompt"
 ```
 
-Behavior:
+- `block` = deny write/edit operations to protected paths
+- `prompt` = ask before allowing them
 
-- `block`: deny writes/edits to protected paths
-- `prompt`: ask before allowing writes/edits to protected paths
+---
 
-Recommended default:
+## Rule precedence
 
-```json
-"block"
-```
+For commands, rules are evaluated in this order:
+
+1. `blockPrefixes`
+2. `blockRegexes`
+3. `allowPrefixes`
+4. `allowRegexes`
+5. `promptPrefixes`
+6. `promptRegexes`
+7. `promptAllBash`
+8. otherwise allow
+
+This means an allow rule can override a prompt-all setup.
+
+Example:
+
+- `promptAllBash = true`
+- `ls` is in `allowPrefixes`
+
+Then `ls` runs without prompt.
+
+---
+
+## Protected path matching rules
+
+Path entries ending in `/` are treated like directory fragments.
+
+Examples:
+
+- `.git/` matches `.git/config`
+- `node_modules/` matches `node_modules/pkg/index.js`
+
+Path entries without `/` at the end are treated like filename matches.
+
+Examples:
+
+- `.env` matches `.env`
+- `.env` also matches `config/.env`
 
 ---
 
 ## Recommended policies
 
-## Policy A: maximum control
-
-Prompts for almost everything.
+### Maximum control
 
 ```json
 {
   "enabled": true,
   "promptAllBash": true,
   "blockWithoutUI": true,
-  "allowPrefixes": [
-    "ls",
-    "pwd",
-    "rg",
-    "grep",
-    "find",
-    "cat"
-  ],
-  "promptPrefixes": [
-    "git",
-    "aws",
-    "az",
-    "rm",
-    "docker",
-    "kubectl",
-    "terraform"
-  ],
+  "allowPrefixes": ["ls", "pwd", "rg", "grep", "find", "cat"],
+  "promptPrefixes": ["git", "aws", "az", "rm", "docker", "kubectl", "terraform"],
   "blockPrefixes": [],
   "allowRegexes": [],
   "promptRegexes": [],
@@ -535,11 +438,7 @@ Prompts for almost everything.
 }
 ```
 
----
-
-## Policy B: only dangerous commands prompt
-
-More convenient for daily use.
+### Daily-use policy
 
 ```json
 {
@@ -558,15 +457,7 @@ More convenient for daily use.
     "npm run type-check",
     "npm test"
   ],
-  "promptPrefixes": [
-    "git",
-    "aws",
-    "az",
-    "rm",
-    "docker",
-    "kubectl",
-    "terraform"
-  ],
+  "promptPrefixes": ["git", "aws", "az", "rm", "docker", "kubectl", "terraform"],
   "blockPrefixes": [],
   "allowRegexes": [],
   "promptRegexes": [
@@ -579,11 +470,7 @@ More convenient for daily use.
 }
 ```
 
----
-
-## Your requested policy: all commands prompt, and git/aws/az/delete definitely prompt
-
-For your use case, this is the cleanest starting point:
+### Ask before all commands
 
 ```json
 {
@@ -628,160 +515,81 @@ For your use case, this is the cleanest starting point:
     "(^|[;&|()]\\s*)git\\s+clean\\b[^\\n]*(\\s-f|\\s-x|\\s-d)"
   ],
   "blockRegexes": [],
-  "protectedPaths": [
-    ".env",
-    ".git/",
-    "node_modules/"
-  ],
+  "protectedPaths": [".env", ".git/", "node_modules/"],
   "protectedPathMode": "block"
 }
 ```
 
 ---
 
-## Rule precedence
+## Example use cases
 
-The extension applies rules in this order for commands:
-
-1. `blockPrefixes`
-2. `blockRegexes`
-3. `allowPrefixes`
-4. `allowRegexes`
-5. `promptPrefixes`
-6. `promptRegexes`
-7. `promptAllBash`
-8. otherwise allow
-
-This matters.
-
-Example:
-
-- if `promptAllBash = true`
-- and `ls` is in `allowPrefixes`
-
-then `ls` runs without prompt.
-
----
-
-## How approval works
-
-### In interactive Pi
-
-If the extension decides a command or protected-path write requires approval, Pi shows a confirmation dialog.
-
-If you approve:
-
-- the action proceeds
-
-If you deny:
-
-- the action is blocked
-
-### In non-interactive Pi
-
-If `blockWithoutUI = true`, approval-required actions are blocked automatically because there is no UI to ask through.
-
-This is the safer behavior.
-
----
-
-## How protected path handling works
-
-The extension inspects Pi `write` and `edit` tool calls.
-
-Examples:
-
-- writing `.env`
-- editing `.git/config`
-- writing into `node_modules/`
-
-Depending on `protectedPathMode`:
-
-- `block` → denied
-- `prompt` → approval required
-
-This is separate from shell command gating.
-
-So even if a model avoids shell commands and tries to use Pi `write` or `edit` directly, these path checks still apply.
-
----
-
-## Suggested path protections
-
-Good defaults:
-
-```json
-[
-  ".env",
-  ".env.local",
-  ".git/",
-  "node_modules/"
-]
-```
-
-Common additions:
-
-```json
-[
-  "secrets/",
-  "infra/prod/",
-  "terraform.tfstate",
-  ".npmrc",
-  ".pypirc"
-]
-```
-
----
-
-## Troubleshooting
-
-## The extension loads, but nothing prompts
-
-Check:
-
-1. Did you start Pi with the extension?
-   ```bash
-   pi -e /path/to/pi-command-gate/extensions/index.ts
-   ```
-
-2. Are you running in interactive mode?
-   Non-interactive runs cannot show approval UI.
-
-3. Did your command match an allow rule first?
-   Remember: allow rules override prompt rules if they are checked earlier.
-
-4. Is `enabled` set to `false` in your policy file?
-
----
-
-## The extension prompts too often
-
-Reduce friction by either:
-
-- setting `promptAllBash` to `false`, or
-- adding more safe commands to `allowPrefixes`
-
-Example:
+### Prompt before every git command
 
 ```json
 {
-  "promptAllBash": true,
-  "allowPrefixes": [
-    "ls",
-    "pwd",
-    "rg",
-    "grep",
-    "find",
-    "cat",
-    "npm run lint",
-    "npm run type-check"
+  "promptAllBash": false,
+  "promptPrefixes": ["git"]
+}
+```
+
+### Block writes to secrets, but only prompt for `.env`
+
+```json
+{
+  "protectedPaths": [".env", "secrets/"],
+  "protectedPathMode": "prompt"
+}
+```
+
+If you need mixed path behaviors, you would currently split that by changing the source code or extending the policy model.
+
+### Block especially dangerous commands entirely
+
+```json
+{
+  "blockPrefixes": ["mkfs", "shred"],
+  "blockRegexes": [
+    "(^|[;&|()]\\s*)git\\s+push\\s+--force(\\s|$)"
   ]
 }
 ```
 
 ---
 
-## Writes to a protected path are blocked but I want approval instead
+## Non-interactive behavior
+
+If Pi is running without an interactive UI:
+
+- prompt-required actions cannot show a confirmation dialog
+- if `blockWithoutUI` is `true`, those actions are blocked automatically
+
+This is the safer setting and is recommended.
+
+---
+
+## Troubleshooting
+
+### The extension loads but nothing prompts
+
+Check:
+
+1. did you start Pi with the extension?
+   ```bash
+   pi -e /path/to/pi-command-gate/extensions/index.ts
+   ```
+2. are you in interactive mode?
+3. did an allow rule match before the prompt rule?
+4. is `enabled` set to `false`?
+
+### The extension prompts too often
+
+Either:
+
+- set `promptAllBash` to `false`, or
+- add more safe commands to `allowPrefixes`
+
+### Protected path writes are blocked but I want approval instead
 
 Change:
 
@@ -795,63 +603,62 @@ to:
 "protectedPathMode": "prompt"
 ```
 
----
+### I changed the JSON but behavior did not change
 
-## I changed the JSON file but behavior did not change
-
-Restart Pi, or use Pi's reload behavior if your setup supports it.
-
-The extension reads policy from disk repeatedly during use, but restarting is still the cleanest way to verify configuration changes.
+Restart Pi to make verification simple.
 
 ---
 
 ## Security notes
 
-This extension improves safety significantly for Pi-driven command execution, but it is not a substitute for:
+This extension improves safety significantly for Pi command execution, but it should be treated as one layer in a broader safety setup.
 
-- OS sandboxing
-- containers / VMs
-- restricted users
-- filesystem ACLs
+Use additional protection if needed:
+
+- containers
+- VMs
+- dedicated low-privilege users
+- directory permissions
 - CI isolation
-
-If you need strong guarantees, combine this extension with an actual sandbox.
 
 ---
 
-## Practical recommendation
+## Development notes
+
+This repo currently ships the extension source in:
+
+```text
+extensions/index.ts
+```
+
+The main logic includes:
+
+- policy loading and merge behavior
+- command matching by prefix and regex
+- protected path matching
+- UI confirmation for prompt-required actions
+- non-interactive blocking behavior
+
+If you want to customize behavior, start there.
+
+---
+
+## Suggested first setup
 
 If your goal is:
 
 - all git commands ask first
-- all aws/az commands ask first
-- deletion commands ask first
+- all cloud commands ask first
+- delete-like commands ask first
 - sensitive files are protected
 
-then start with:
+Then start with:
 
 - `promptAllBash: true`
-- a small `allowPrefixes` list for safe read-only commands
+- a small `allowPrefixes` list for read-only commands
 - `protectedPathMode: "block"`
 
-That gives you predictable, reviewable behavior.
-
----
-
-## Files to copy first
-
-If you want the quickest setup, copy these two things:
-
-1. the extension file
-2. the example JSON policy
-
-Example:
-
-```bash
-mkdir -p .pi
-cp /path/to/pi-command-gate/command-policy.example.json .pi/command-policy.json
-pi -e /path/to/pi-command-gate/extensions/index.ts
-```
+That gives a predictable review-first workflow.
 
 ---
 
